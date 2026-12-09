@@ -5,6 +5,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-09
+
 ### Added
 - Dockerfile (`gcc:14`) that builds the `ac` binary.
 - `tests/roundtrip.sh`: round-trip checks on 9 inputs and rejection checks on 6 kinds of damaged `.ac` files.
@@ -26,3 +28,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Empty input caused a division by zero in the encoder.
 - Undefined behavior from pointer-cast type punning of the `double` code, and from dereferencing `end()` in the decoder loop.
 - `main.cpp` refused input files whose name ends in `c`, and read out of bounds on an empty argument.
+
+[Unreleased]: https://github.com/driver2000/AC/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/driver2000/AC/releases/tag/v1.0.0
