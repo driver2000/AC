@@ -6,32 +6,27 @@
 #include<string>
 #include<fstream>
 #include<map>
+#include<vector>
+#include<cstdint>
 #include"color.h"
+#include"Coder.h"
 
 using namespace std;
 
 class Decoder
 {
 private:
-    map<char,double> lookupTable;
-    map<char,double> freq;
     map<char,int> occ;
-    short cumfreq;
-    double code;
+    unsigned cumfreq;
+    string bits;
 
     //metodo che restituisce le informazioni necessarie per la decodifica
     void readInfo(string in);
 
-    //calcolo probabilità dei singoli caratteri
-    void model();
-
-    //aggiornamento mappa
-    void updateMap(double low, double high);
-
 public:
-    Decoder(){cumfreq = 0;code = 0.0;}
+    Decoder(){cumfreq = 0;}
 
-    //processo di codifica
+    //processo di decodifica
     void decoding(string inFile,string outFile);
 
     ~Decoder(){}

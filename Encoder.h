@@ -7,17 +7,18 @@
 #include<fstream>
 #include<map>
 #include<cmath>
+#include<cstdint>
 #include"color.h"
+#include"Coder.h"
 
 using namespace std;
 
 class Encoder
 {
 private:
-    map<char,double> lookupTable;
     map<char,double> freq;
     map<char,int> occ;
-    short cumfreq;
+    unsigned cumfreq;
 
     //metodo che restituisce la frequenza dei caratteri
     void readFreq(string in);
@@ -25,14 +26,11 @@ private:
     //calcolo probabilità dei singoli caratteri
     void model();
 
-    //aggiornamento mappa
-    void updateMap(double low, double high);
-    
     //calcola dell'entropia teorica
     void entropia();
-    
-    //scrittura codifica su file
-    void writeOutFile(string out, double code);
+
+    //scrittura intestazione e codifica su file
+    void writeOutFile(string out, const string& bits);
 
 public:
     Encoder(){cumfreq = 0;}

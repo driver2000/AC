@@ -3,89 +3,50 @@
 //metodo che restituisce la frequenza dei caratteri
 void Encoder::readFreq(string in)
 {
-    const char* inFile = in.c_str();
-    ifstream ifile(inFile,ios::binary);
+    ifstream ifile(in.c_str(),ios::binary);
     if (ifile.fail())
     {
         cerr<<RED<<"Impossibile aprire il file di input"<<endl;
         exit(1);
     }
-    else
+    char ch;
+    while (ifile.get(ch))
     {
-        while (ifile.good())
-        {
-            char ch = ifile.get();
-            if ( (ch&255)!=255 && (ch&255)!=10 )
-            {
-                ++cumfreq;
-                if (occ.find(ch) != occ.end())
-                    ++occ[ch];
-
-                else
-                {
-                    occ.insert(pair<char,int>(ch,1));
-                    freq.insert(pair<char,double>(ch,0.0));
-                    lookupTable.insert(pair<char,double>(ch,0.0));
-                }
-            }
-        }
+        ++cumfreq;
+        ++occ[ch];
+        freq[ch] = 0.0;
     }
-    ifile.close();
 }
 
-//calcolo occorrenze totali
+//calcolo probabilità
 void Encoder::model()
 {
-    map<char,double>::iterator itFreq = freq.begin();
-    map<char,int>::iterator itOcc = occ.begin();
-    while ( itFreq != freq.end())
-    {
-        itFreq->second = itOcc->second / static_cast<double>(cumfreq);
-        ++itFreq;
-        ++itOcc;
-    }
+    for (map<char,double>::iterator it = freq.begin(); it != freq.end(); ++it)
+        it->second = occ[it->first] / static_cast<double>(cumfreq);
 }
 
-//aggiornamento mappa
-void Encoder::updateMap(double low, double high)
+//scrittura intestazione (cumfreq, occorrenze, lunghezza e CRC32) e codifica su file
+void Encoder::writeOutFile(string out, const string& bits)
 {
-    map<char,double>::iterator itTable = lookupTable.begin();
-    map<char,double>::iterator itFreq = freq.begin();
-    double lowOld = low;
-    while ( itTable != lookupTable.end())
-    {
-        itTable->second = low;
-        low += (high - lowOld) * itFreq->second;
-        ++itTable;
-        ++itFreq;
-    }
-}
-
-//scrittura codifica su file
-void Encoder::writeOutFile(string out, double code)
-{
-    const char* outFile = out.c_str();
-    ofstream ofile(outFile,ios::trunc | ios::binary);
+    ofstream ofile(out.c_str(),ios::trunc | ios::binary);
     if (ofile.fail())
     {
         cerr<<RED<<"Impossibile aprire il file"<<endl;
         exit(1);
     }
-       ofile.put(cumfreq&255);
-       map<char,int>::iterator itOcc = occ.begin();
-       while ( itOcc != occ.end())
-       {
-           ofile.put(itOcc->first);
-           ofile.put(itOcc->second & 255);
-           ++itOcc;
-       }
-        long long iCode =(long long &) code;
-        for (short i = 7;i >= 0;i--)
-        {
-            ofile.put((iCode >> (i*8))&255);
-        }
-     cout<<YELLOW<<"\n >> Codice : "<<code<<endl;
-    ofile.close();
+    string hdr;
+    auto put32 = [&hdr](uint32_t v){ for (int s = 24; s >= 0; s -= 8) hdr.push_back((v >> s) & 255); };
+    put32(cumfreq);
+    for (map<char,int>::iterator itOcc = occ.begin(); itOcc != occ.end(); ++itOcc)
+    {
+        hdr.push_back(itOcc->first);
+        put32(itOcc->second);
+    }
+    put32(bits.size());
+    uint32_t crc = crc32(bits.data(),bits.size(),crc32(hdr.data(),hdr.size()));
+    put32(crc);
+    ofile.write(hdr.data(),hdr.size());
+    ofile.write(bits.data(),bits.size());
 }
 
 //processo di codifica
@@ -93,47 +54,58 @@ void Encoder::encoding(string in,string out)
 {
     readFreq(in);
     cout<<YELLOW<<" >> Calcolo delle occorrenze..."<<endl;
-    model();
+    if (cumfreq) model();
     cout<<YELLOW<<" >> Calcolo delle probabilità..."<<endl;
-    updateMap(0.0,1.0);
     cout<<YELLOW<<" >> Processo di codifica avviato..."<<endl<<"    ";
-    const char* inFile = in.c_str();
-    ifstream ifile(inFile,ios::binary);
-    if (ifile.fail())
+
+    // frequenze cumulative [lo,hi) per ogni simbolo
+    map<char,pair<uint64_t,uint64_t> > cum;
+    uint64_t run = 0;
+    for (map<char,int>::iterator it = occ.begin(); it != occ.end(); ++it)
     {
-        cerr<<RED<<"Impossibile aprire il file"<<endl;
-        exit(1);
+        cum[it->first] = make_pair(run,run + it->second);
+        run += it->second;
     }
-    else
+
+    string bits;
+    if (cumfreq)
     {
-        double high = 1.0,low = 0.0;
-        char ch = 0;
-        int i = 0;
-        while (i < cumfreq)
+        unsigned char cur = 0;
+        int nbits = 0;
+        uint64_t pending = 0;
+        auto put = [&](int b){ cur = (cur << 1) | b; if (++nbits == 8) { bits.push_back(cur); cur = 0; nbits = 0; } };
+        auto emit = [&](int b){ put(b); for (; pending; --pending) put(!b); };
+
+        ifstream ifile(in.c_str(),ios::binary);
+        uint64_t low = 0, high = AC_TOP;
+        char ch;
+        while (ifile.get(ch))
         {
             cout<<GREEN<<".";
-            ch = ifile.get();
-            if ( (ch&255)!=255 && (ch&255)!=10 )
+            pair<uint64_t,uint64_t> c = cum[ch];
+            uint64_t r = (high - low + 1) / cumfreq;
+            high = low + r * c.second - 1;
+            low  = low + r * c.first;
+            for (;;)
             {
-                map<char,double>::iterator it = lookupTable.find(ch);
- 
-                low = it->second;                
-                ++it;
-                if (it != lookupTable.end())
-                {
-                    high = it->second;
-                    
-                }
-                updateMap(low,high);
-                ++i;
+                if (high < AC_HALF) emit(0);
+                else if (low >= AC_HALF) { emit(1); low -= AC_HALF; high -= AC_HALF; }
+                else if (low >= AC_QUARTER && high < AC_HALF + AC_QUARTER)
+                { ++pending; low -= AC_QUARTER; high -= AC_QUARTER; }
+                else break;
+                low <<= 1;
+                high = (high << 1) | 1;
             }
         }
-        writeOutFile(out,low);
+        ++pending;
+        emit(low < AC_QUARTER ? 0 : 1);
+        while (nbits) put(0);
     }
-    ifile.close();
-    short sizeOutput = (lookupTable.size()*2 + 9);
-    float ratio = 100 - ( sizeOutput * 100 / cumfreq );
-    cout<<YELLOW<<" >> Size Input  : "<<cumfreq<<" byte"<<endl;
+    writeOutFile(out,bits);
+
+    unsigned sizeOutput = 12 + 5*occ.size() + bits.size();
+    float ratio = cumfreq ? 100.0f - sizeOutput*100.0f/cumfreq : 0.0f;
+    cout<<YELLOW<<"\n >> Size Input  : "<<cumfreq<<" byte"<<endl;
     cout<<YELLOW<<" >> Size Output : "<<sizeOutput<<" byte"<<endl;
     entropia();
     cout<<YELLOW<<" >> Rapporto di compressione : "<<ratio<<" %"<<endl;
@@ -143,11 +115,7 @@ void Encoder::encoding(string in,string out)
 void Encoder::entropia()
 {
     double H = 0.0;
-    map<char,double>::iterator itFreq = freq.begin();
-    while ( itFreq != freq.end())
-    {
-        H +=  itFreq->second * log2(itFreq->second);
-        ++itFreq;
-    }
+    for (map<char,double>::iterator it = freq.begin(); it != freq.end(); ++it)
+        H += it->second * log2(it->second);
     cout<<YELLOW<<" >> Entropia teorica : "<<-H<<" bits"<<endl;
 }
