@@ -7,7 +7,7 @@ jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Build (warnings + sanitizers)
         run: g++ -std=c++17 -O1 -g -Wall -fsanitize=address,undefined -o ac main.cpp Encoder.cpp Decoder.cpp
       - name: Round-trip and corruption checks
