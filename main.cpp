@@ -14,7 +14,7 @@ int main(int argc,char *argv[])
         string output = argv[3];
         decod.decoding(input,output);
     }
-    else if (argc == 3 && argv[1][strlen(argv[1])-1] != 'c')
+    else if (argc == 3)
     {
          Encoder cod;           
          string input = argv[1];
